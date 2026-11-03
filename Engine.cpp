@@ -8,8 +8,12 @@
 #include "GameObject.h"
 #include "Transform.h"
 #include "Physics.h"
+#include "SplineSurface.h"
 #include <algorithm>
 #include <chrono>
+
+#include "SplineCurve.h"
+
 
 Engine::Engine() :mLogger( Logger::getInstance() )
 {}
@@ -32,7 +36,8 @@ void Engine::readTexture(std::string textureName)
 
 void Engine::loadMeshes()
 {
-    mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Ball.obj"));
+    if (mActiveScene == Scene::SlidingBall)
+        mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Ball.obj"));
 }
 
 void Engine::loadPointCloud()
@@ -66,6 +71,35 @@ void Engine::loadScene()
     mPlayer = nullptr;
     mNPC = nullptr;
     mTerrain = nullptr;
+    mBall = nullptr;
+    mBallVelocity = glm::vec3(0.0f);
+    mCurrentBallTriangle = -1;
+
+    switch (mActiveScene)
+    {
+    case Scene::SlidingBall:loadSlidingBallScene();
+        break;
+    case Scene::SplineSurface:loadSplineScene();
+        break;
+    }
+}
+
+void Engine::loadSplineScene()
+{
+    int meshIndex = static_cast<int>(mMeshes.size());
+    mMeshes.push_back(new SplineSurface(mRenderer, *mPointCloud, 20, 20)); // chose constructor SplineSurface(mRenderer) or SplineSurface(mRenderer, *mPointCloud, 20, 20)
+
+    auto* surface = new GameObject();
+    surface->mMesh = meshIndex;
+    surface->mTexture = 0;
+    surface->mTransform = new Transform{};
+
+    mGameObjects.push_back(surface);
+}
+
+void Engine::loadSlidingBallScene()
+{
+    if (!mPointCloud || mPointCloud->getTriangleIndices().empty()) return;
 
     mBall = new GameObject();
     mBall->mMesh = 0; // Ball.obj
@@ -77,7 +111,7 @@ void Engine::loadScene()
         const auto& vertices = mPointCloud->getVertices();
         const auto& indices = mPointCloud->getTriangleIndices();
 
-        // start at the centre of a triangle halfway through the surface data.
+        // start at the centre of a triangle halfway through the surface data
         const std::size_t first = indices.size() / 3 / 2 * 3 + 30;
         const glm::vec3& A = vertices[indices[first]].position;
         const glm::vec3& B = vertices[indices[first + 1]].position;
@@ -94,6 +128,27 @@ void Engine::loadScene()
     }
 
     mGameObjects.push_back(mBall);
+
+    auto* curve = new SplineCurve(mRenderer);
+    curve->buildMesh(*mPointCloud);
+
+    if (curve->getVertexCount() >= 2)
+    {
+        int curveMeshIndex = static_cast<int>(mMeshes.size());
+        mMeshes.push_back(curve);
+
+        auto* curveObject = new GameObject();
+        curveObject->mMesh = curveMeshIndex;
+        curveObject->mTexture = 0;
+        curveObject->mIsCurve = true;
+        curveObject->mTransform = new Transform{};
+
+        mGameObjects.push_back(curveObject);
+    }
+    else
+    {
+        delete curve;
+    }
 }
 
 // Main Game Loop function
@@ -111,13 +166,20 @@ void Engine::update()
     // 1. get input from mouse and keyboard
     mMainWindow->handleInput(deltaTime);
 
+    if (mActiveScene == Scene::SlidingBall) updateSlidingBall(deltaTime);
+
+    // 2. call the renderer to draw a frame
+    mRenderer->update();
+}
+
+void Engine::updateSlidingBall(float deltaTime)
+{
     // Physics
     Physics physics;
     glm::vec3& position = mBall->mTransform->position;
 
     int triangle = physics.findTriangle(*mPointCloud, position, mCurrentBallTriangle);
 
-    const auto& neighbours = mPointCloud->getNeighbours();
     mCurrentBallTriangle = triangle;
 
     if (triangle != -1)
@@ -146,8 +208,6 @@ void Engine::update()
         }
     }
 
-    // 2. call the renderer to draw a frame
-    mRenderer->update();
 }
 
 Engine* Engine::getInstance()

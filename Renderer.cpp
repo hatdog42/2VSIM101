@@ -105,9 +105,18 @@ void Renderer::initVulkan()
     mEngine->loadScene();
 
     mCamera = new Camera();
-    // Fixed starting view: two units behind the ball's initial location (+Z).
-    mCamera->mPosition = glm::vec3(527.f, 112.f, 215.f);
-    mCamera->mPitch = 0.0f;
+    if (mEngine->activeScene() == Engine::Scene::SlidingBall)
+    {
+        // Fixed starting view near the ball's initial location.
+        mCamera->mPosition = glm::vec3(527.f, 112.f, 215.f);
+        mCamera->mPitch = 0.0f;
+    }
+    else
+    {
+        // View of the small control grid used in the Chapter 12 example.
+        mCamera->mPosition = glm::vec3(1.5f, 3.0f, 6.0f);
+        mCamera->mPitch = -30.0f;
+    }
     mCamera->mYaw = 0.0f;
     mCamera->update();
     // mLight = new Light(); not used yet, variables hard coded in ubo/pushconstants
@@ -301,6 +310,11 @@ void Renderer::cleanup()
     {
         vkDestroyPipeline(device, pointCloudPipeline, nullptr);
         pointCloudPipeline = VK_NULL_HANDLE;
+    }
+    if (curvePipeline != VK_NULL_HANDLE)
+    {
+        vkDestroyPipeline(device, curvePipeline, nullptr);
+        curvePipeline = VK_NULL_HANDLE;
     }
     if (triangulationPipeline != VK_NULL_HANDLE)
         vkDestroyPipeline(device, triangulationPipeline, nullptr);
@@ -1024,6 +1038,12 @@ void Renderer::createGraphicsPipeline()
         LOG("created point-cloud pipeline!");
 
     // Light filled terrain using geometric normals calculated in the fragment shader.
+    // Reuse the unlit color shaders for world-space curve vertices.
+    // LINE_STRIP connects vertex 0 to 1, 1 to 2, and so on.
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
+    if (vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &curvePipeline) != VK_SUCCESS)
+        throw std::runtime_error("failed to create curve pipeline!");
+
     shaderStages[0].module = terrainVertShaderModule;
     shaderStages[1].module = terrainFragShaderModule;
     inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -1403,6 +1423,11 @@ void Renderer::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t image
         // Vertex buffer from mMeshes vector
         for (GameObject* GOB : mEngine->mGameObjects)
         {
+            const VkPipeline objectPipeline = GOB->mIsCurve
+                ? curvePipeline
+                : (mRenderLines ? graphicsPipeline2 : graphicsPipeline);
+            vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, objectPipeline);
+
             VkBuffer vertexBuffers[] = { mEngine->mMeshes[GOB->mMesh]->vertexBuffer() };
             VkDeviceSize offsets[] = {0};
             vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
@@ -1434,7 +1459,8 @@ void Renderer::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t image
         }
 
         // Draw the point cloud when its CPU and GPU data are ready.
-        if (mEngine->mPointCloud != nullptr && pointCloudVertexBuffer != VK_NULL_HANDLE)
+        if (mEngine->activeScene() == Engine::Scene::SlidingBall &&
+            mEngine->mPointCloud != nullptr && pointCloudVertexBuffer != VK_NULL_HANDLE)
         {
             const bool hasTriangles = triangulationIndexBuffer != VK_NULL_HANDLE;
             const VkPipeline pipeline = hasTriangles

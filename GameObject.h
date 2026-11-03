@@ -12,6 +12,7 @@ public:
     struct Transform* mTransform{nullptr};
     int mMesh{0};
     int mTexture{0};
+    bool mIsCurve{false};
 	class Collider* mCollider{ nullptr };
 };
 

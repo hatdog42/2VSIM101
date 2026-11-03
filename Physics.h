@@ -1,5 +1,5 @@
-#ifndef LASDATA_TXT_PHYSICS_H
-#define LASDATA_TXT_PHYSICS_H
+#ifndef PHYSICS_H
+#define PHYSICS_H
 
 #include <glm/vec3.hpp>
 #include "PointCloud.h"
@@ -20,4 +20,4 @@ class Physics
 };
 
 
-#endif //LASDATA_TXT_PHYSICS_H
+#endif //PHYSICS_H

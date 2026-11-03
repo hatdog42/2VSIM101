@@ -45,6 +45,8 @@ set(SOURCES
     Renderer.h Renderer.cpp
     Terrain.h Terrain.cpp
     Physics.h Physics.cpp
+    SplineSurface.h SplineSurface.cpp
+    SplineCurve.h SplineCurve.cpp
     Texture.h
     Transform.h
     Utilities.h
@@ -52,7 +54,6 @@ set(SOURCES
 #
     MainWindow.ui
     MacMetalBridge.mm
-
 )
 
 # all shader and script files shown in IDE

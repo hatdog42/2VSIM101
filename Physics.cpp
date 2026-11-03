@@ -25,7 +25,7 @@ int Physics::findTriangle(const PointCloud& surface, const glm::vec3& position, 
         const glm::vec3& B = vertices[indices[firstIndex + 1]].position;
         const glm::vec3& C = vertices[indices[firstIndex + 2]].position;
 
-        // only need x and z to find the trianbgle
+        // only need x and z to find the triangle
         const glm::vec2 a(A.x, A.z);
         const glm::vec2 b(B.x, B.z);
         const glm::vec2 c(C.x, C.z);
@@ -68,7 +68,7 @@ glm::vec3 Physics::calculateSlidingAcceleration(const glm::vec3& A,const glm::ve
 
     if (normal.y < 0.0f) normal = -normal;
 
-    glm::vec3 acceleration = gravity - glm::dot(gravity, normal) * normal; // get acselaration down slope.  g - force(scalar) * dir of force
+    glm::vec3 acceleration = gravity - glm::dot(gravity, normal) * normal; // get accelaration down slope.  g - force(scalar) * dir of force
     return acceleration;
 }
 

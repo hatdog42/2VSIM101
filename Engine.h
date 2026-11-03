@@ -15,6 +15,9 @@ class Texture;
 class Engine
 {
 public:
+    enum class Scene { SlidingBall, SplineSurface };
+
+    Scene activeScene() const { return mActiveScene; }
 
     // Getting the instance of this class. This class is a singleton!
     static Engine* getInstance();
@@ -45,6 +48,11 @@ private:
     Engine& operator=(const Engine&) = delete;
 
     void readTexture(std::string textureName);
+    void loadSlidingBallScene();
+    void loadSplineScene();
+    void updateSlidingBall(float deltaTime);
+
+    Scene mActiveScene{Scene::SplineSurface}; // chose scene SlidingBall or SplineSurface
 
     Renderer* mRenderer{ nullptr };
     MainWindow* mMainWindow { nullptr };
@@ -55,7 +63,7 @@ private:
     PointCloud* mPointCloud{ nullptr };
 
     glm::vec3 mBallVelocity{0.0f};
-    int mCurrentBallTriangle;
+    int mCurrentBallTriangle{-1};
 
     std::vector<GameObject*> mGameObjects; // Vector to the GameObjects
 

@@ -19,7 +19,7 @@ public:
 
     Mesh(Renderer *render);
     Mesh(Renderer *render, MeshType meshTypeIn, std::string fileNameIn = "");
-    ~Mesh();
+    virtual ~Mesh();
 
     void makeTriangle();
     void makeQuad();

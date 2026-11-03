@@ -90,6 +90,7 @@ private:
     VkPipeline graphicsPipeline2;
     // Point cloud pipeline and GPU vertex data.
     VkPipeline pointCloudPipeline{ VK_NULL_HANDLE };
+    VkPipeline curvePipeline{ VK_NULL_HANDLE };
     VkPipeline triangulationPipeline{ VK_NULL_HANDLE };
     VkPipeline triangulationWirePipeline{ VK_NULL_HANDLE };
     VkBuffer triangulationIndexBuffer{ VK_NULL_HANDLE };
