@@ -23,12 +23,14 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdint>
+#include <QMouseEvent>
 #include "Logger.h"
 #include "MainWindow.h"
 #include "Texture.h"
 #include "Light.h"
 #include "Engine.h"
 #include "Terrain.h"
+#include "TerrainBallPlacment.h"
 #include "Transform.h"
 
 #ifdef _WIN32			// Windows specific includes
@@ -1556,9 +1558,23 @@ void Renderer::createVertexBuffer(Mesh* mesh)
 
 void Renderer::createPointCloudVertexBuffer(PointCloud* pointCloud)
 {
-    const std::vector<Vertex>& vertices = pointCloud->getVertices();
-    if (vertices.empty())
-        return;
+    std::vector<Vertex> vertices = pointCloud->getVertices();
+    std::vector<uint32_t> indices = pointCloud->getTriangleIndices();
+
+    for (int triangle : mEngine->mFrictionTriangles)
+    {
+        const std::size_t first = static_cast<std::size_t>(triangle) * 3;
+
+        for (std::size_t corner = 0; corner < 3; ++corner)
+        {
+            const std::size_t index = first + corner;
+            Vertex vertex = vertices[indices[index]];
+            vertex.color = glm::vec3(1.0f, 0.3f, 0.05f);
+
+            indices[index] = static_cast<uint32_t>(vertices.size());
+            vertices.push_back(vertex);
+        }
+    }
 
     const VkDeviceSize bufferSize = sizeof(Vertex) * vertices.size();
 
@@ -1592,9 +1608,7 @@ void Renderer::createPointCloudVertexBuffer(PointCloud* pointCloud)
     vkDestroyBuffer(device, stagingBuffer, nullptr);
     vkFreeMemory(device, stagingBufferMemory, nullptr);
 
-    const auto& indices = pointCloud->getTriangleIndices();
-    if (indices.empty())
-        return;
+    if (indices.empty()) return;
 
     const VkDeviceSize indexSize = sizeof(uint32_t) * indices.size();
     createBuffer(indexSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -2434,9 +2448,30 @@ void Renderer::keyReleaseEvent(QKeyEvent *event)
     mMainWindow->keyReleaseEvent(event);
 }
 
-void Renderer::mousePressEvent(QMouseEvent *event)
+void Renderer::mousePressEvent(QMouseEvent* event)
 {
     mMainWindow->mousePressEvent(event);
+
+    if (event->button() != Qt::LeftButton || mEngine->activeScene() != Engine::Scene::SlidingBall) return;
+
+    const glm::mat4 view = glm::lookAt(mCamera->mPosition, mCamera->mPosition + mCamera->mForward, mCamera->mUp);
+
+    const float aspect = static_cast<float>(swapChainExtent.width) / static_cast<float>(swapChainExtent.height);
+    glm::mat4 proj = glm::perspective(glm::radians(45.0f), aspect, 0.1f, 10000.0f);
+    proj[1][1] *= -1.0f;
+
+    const QPointF click = event->position();
+    TerrainBallPlacment placement;
+    const auto hit = placement.PlaceBall(
+        static_cast<float>(click.x()), static_cast<float>(click.y()),
+        static_cast<float>(width()), static_cast<float>(height()),
+        glm::inverse(proj * view), *mEngine->mPointCloud);
+
+    if (hit)
+    {
+        LOGP("clicked triangle: %zu", hit->triangleIndex);
+        mEngine->placeBallOnTerrain(hit->position, hit->triangleIndex);
+    }
 }
 
 void Renderer::mouseReleaseEvent(QMouseEvent *event)

@@ -16,6 +16,8 @@ class Physics
 
     void Move( glm::vec3& position, glm::vec3& velocity,const glm::vec3& acceleration, float dt);
 
+    void moveWithFriction(glm::vec3& position, glm::vec3& velocity,const glm::vec3& downhillAcceleration, float dt);
+
     float Cross(glm::vec2 u, glm::vec2 v);
 };
 

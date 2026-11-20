@@ -50,9 +50,11 @@ private:
     void readTexture(std::string textureName);
     void loadSlidingBallScene();
     void loadSplineScene();
+    void placeBallOnTerrain(const glm::vec3& hitPosition, std::size_t triangleIndex);
     void updateSlidingBall(float deltaTime);
+    void addFrictionTriangles(int triangle, int stepsLeft);
 
-    Scene mActiveScene{Scene::SplineSurface}; // chose scene SlidingBall or SplineSurface
+    Scene mActiveScene{Scene::SlidingBall}; // chose scene SlidingBall or SplineSurface
 
     Renderer* mRenderer{ nullptr };
     MainWindow* mMainWindow { nullptr };
@@ -64,6 +66,10 @@ private:
 
     glm::vec3 mBallVelocity{0.0f};
     int mCurrentBallTriangle{-1};
+    std::unordered_set<int> mFrictionTriangles; //hash set     cant put the same triangle twice
+
+    float mTimeElapsed = 0.0f;
+    std::vector<glm::vec3> mTracePoints;
 
     std::vector<GameObject*> mGameObjects; // Vector to the GameObjects
 

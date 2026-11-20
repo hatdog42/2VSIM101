@@ -96,6 +96,34 @@ void Physics::Move( glm::vec3& position, glm::vec3& velocity,const glm::vec3& ac
     velocity += acceleration * dt;
 }
 
+void Physics::moveWithFriction(glm::vec3& position, glm::vec3& velocity, const glm::vec3& downhillAcceleration, float dt)
+{
+    constexpr float g = 9.81f;
+    constexpr float staticFriction = 0.8f;
+    constexpr float kineticFriction = 0.6f;
+
+    const float downhillSquared = glm::dot(downhillAcceleration, downhillAcceleration);
+    const float normalGravity = std::sqrt(std::max(0.0f, g * g - downhillSquared));
+
+    // static friction holds a stopped ball if it is higher than the force puling the ball
+    if (glm::length(velocity) < 0.001f && std::sqrt(downhillSquared) <= staticFriction * normalGravity)
+    {
+        velocity = glm::vec3(0.0f);
+        return;
+    }
+
+    const glm::vec3 previousVelocity = velocity;
+    velocity += downhillAcceleration * dt;
+
+    const float speed = glm::length(velocity);
+    const float speedLoss = kineticFriction * normalGravity * dt;
+
+    if (speed <= speedLoss) velocity = glm::vec3(0.0f);
+    else velocity *= (speed - speedLoss) / speed;
+
+    position += 0.5f * (previousVelocity + velocity) * dt;
+}
+
 float Physics::Cross(glm::vec2 u, glm::vec2 v)
 {
     return u.x * v.y - u.y * v.x;

@@ -45,6 +45,7 @@ set(SOURCES
     Renderer.h Renderer.cpp
     Terrain.h Terrain.cpp
     Physics.h Physics.cpp
+    TerrainBallPlacment.h TerrainBallPlacment.cpp
     SplineSurface.h SplineSurface.cpp
     SplineCurve.h SplineCurve.cpp
     Texture.h

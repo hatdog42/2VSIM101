@@ -62,6 +62,10 @@ void Engine::loadPointCloud()
     }
 
     mPointCloud = pointCloud;
+    mFrictionTriangles.clear();
+    addFrictionTriangles(348582, 7);
+    LOGP("Friction patch: %zu triangles", mFrictionTriangles.size());
+
     mRenderer->createPointCloudVertexBuffer(mPointCloud);
     LOGP("Point cloud ready with %zu points", mPointCloud->getPointCount());
 }
@@ -171,10 +175,29 @@ void Engine::update()
     // 2. call the renderer to draw a frame
     mRenderer->update();
 }
+void Engine::placeBallOnTerrain(const glm::vec3& hitPosition,std::size_t triangleIndex)
+{
+    if (!mBall || !mPointCloud) return;
 
+    const auto& indices = mPointCloud->getTriangleIndices();
+    const auto& vertices = mPointCloud->getVertices();
+    if (triangleIndex >= indices.size() / 3) return;
+
+    const std::size_t first = triangleIndex * 3;
+    const glm::vec3& a = vertices[indices[first]].position;
+    const glm::vec3& b = vertices[indices[first + 1]].position;
+    const glm::vec3& c = vertices[indices[first + 2]].position;
+
+    auto& ball = *mBall->mTransform;
+    ball.position = hitPosition;
+    mBallVelocity = glm::vec3(0.0f);
+    mCurrentBallTriangle = static_cast<int>(triangleIndex);
+
+    Physics physics;
+    physics.ChangeTriangle(ball.position, mBallVelocity, ball.scale.x, a, b, c);
+}
 void Engine::updateSlidingBall(float deltaTime)
 {
-    // Physics
     Physics physics;
     glm::vec3& position = mBall->mTransform->position;
 
@@ -193,7 +216,8 @@ void Engine::updateSlidingBall(float deltaTime)
 
         glm::vec3 acceleration = physics.calculateSlidingAcceleration(A, B, C);
 
-        physics.Move(position, mBallVelocity, acceleration, deltaTime);
+        if (mFrictionTriangles.count(triangle) > 0) physics.moveWithFriction(position, mBallVelocity, acceleration, deltaTime);
+        else physics.Move(position, mBallVelocity, acceleration, deltaTime);
 
         int newTriangle = physics.findTriangle(*mPointCloud, position, mCurrentBallTriangle);
         mCurrentBallTriangle = newTriangle;
@@ -207,7 +231,17 @@ void Engine::updateSlidingBall(float deltaTime)
             physics.ChangeTriangle(position,mBallVelocity,mBall->mTransform->scale.x,newA, newB, newC);
         }
     }
+}
+void Engine::addFrictionTriangles(int triangle, int stepsLeft)
+{
+    const auto& neighbours = mPointCloud->getNeighbours();
+    if (triangle < 0 || triangle >= static_cast<int>(neighbours.size())) return;
 
+    mFrictionTriangles.insert(triangle);
+
+    if (stepsLeft <= 0) return;
+
+    for (int neighbour : neighbours[triangle])addFrictionTriangles(neighbour, stepsLeft - 1);
 }
 
 Engine* Engine::getInstance()
