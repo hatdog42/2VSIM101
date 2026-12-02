@@ -14,6 +14,8 @@ public:
     glm::vec2 evaluate(float t) const;
     std::vector<glm::vec3>mapToSurface(const PointCloud& terrain);
     void buildMesh(const PointCloud& terrain);
+    void buildMesh(const std::vector<glm::vec3>& points);
+    void buildTraceMesh(const std::vector<glm::vec3>& controlPoints);
 
 private:
     std::vector<glm::vec2> mControlPoints; // points in uv plane

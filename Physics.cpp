@@ -99,8 +99,8 @@ void Physics::Move( glm::vec3& position, glm::vec3& velocity,const glm::vec3& ac
 void Physics::moveWithFriction(glm::vec3& position, glm::vec3& velocity, const glm::vec3& downhillAcceleration, float dt)
 {
     constexpr float g = 9.81f;
-    constexpr float staticFriction = 0.8f;
-    constexpr float kineticFriction = 0.6f;
+    constexpr float staticFriction = 0.7f;
+    constexpr float kineticFriction = 0.5f;
 
     const float downhillSquared = glm::dot(downhillAcceleration, downhillAcceleration);
     const float normalGravity = std::sqrt(std::max(0.0f, g * g - downhillSquared));
@@ -123,7 +123,66 @@ void Physics::moveWithFriction(glm::vec3& position, glm::vec3& velocity, const g
 
     position += 0.5f * (previousVelocity + velocity) * dt;
 }
+void Physics::resolveCollision(glm::vec3& position, glm::vec3& velocity,float radius, const glm::vec3& boxCenter, const glm::vec3& Size)
+{
+    const glm::vec3 local = position - boxCenter;
+    const glm::vec3 closest = glm::clamp(local, -Size, Size);
+    const glm::vec3 offset = local - closest;
+    const float distanceSquared = glm::dot(offset, offset);
 
+    if (distanceSquared >= radius * radius) return;
+
+    glm::vec3 normal;
+    float pushDistance;
+
+    if (distanceSquared > 0.0f)
+    {
+        const float distance = std::sqrt(distanceSquared);
+        normal = offset / distance;
+        pushDistance = radius - distance;
+    }
+    else
+    {
+        // if the centre is inside the cube push it out through the nearest face
+        const glm::vec3 faceDistance = Size - glm::abs(local);
+        int axis = 0;
+        if (faceDistance.y < faceDistance[axis]) axis = 1;
+        if (faceDistance.z < faceDistance[axis]) axis = 2;
+
+        normal = glm::vec3(0.0f);
+        normal[axis] = local[axis] < 0.0f ? -1.0f : 1.0f;
+        pushDistance = faceDistance[axis] + radius;
+    }
+
+    position += pushDistance * normal;
+
+    constexpr float restitution = 0.5f;
+    const float speedIntoSurface = glm::dot(velocity, normal);
+    if (speedIntoSurface < 0.0f) velocity -= (1.0f + restitution) * speedIntoSurface * normal;
+}
+void Physics::resolveBallCollision(glm::vec3& positionA, glm::vec3& velocityA,float radiusA, glm::vec3& positionB, glm::vec3& velocityB, float radiusB)
+{
+    const glm::vec3 offset = positionB - positionA;
+    const float radiusSum = radiusA + radiusB;
+    const float distanceSquared = glm::dot(offset, offset);
+    if (distanceSquared >= radiusSum * radiusSum) return;
+
+    const float distance = std::sqrt(distanceSquared);
+    const glm::vec3 normal = distance > 0.0f ? offset / distance : glm::vec3(1.0f, 0.0f, 0.0f);
+
+    // the balls have equal mass, so split the overlap correction evenly
+    const glm::vec3 correction = 0.5f * (radiusSum - distance) * normal;
+    positionA -= correction;
+    positionB += correction;
+
+    const float relativeSpeed = glm::dot(velocityB - velocityA, normal);
+    if (relativeSpeed >= 0.0f) return; // already moving apart
+
+    constexpr float restitution = 0.5f;
+    const float impulse = -(1.0f + restitution) * relativeSpeed / 2.0f;
+    velocityA -= impulse * normal;
+    velocityB += impulse * normal;
+}
 float Physics::Cross(glm::vec2 u, glm::vec2 v)
 {
     return u.x * v.y - u.y * v.x;

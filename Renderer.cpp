@@ -1425,6 +1425,8 @@ void Renderer::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t image
         // Vertex buffer from mMeshes vector
         for (GameObject* GOB : mEngine->mGameObjects)
         {
+            if (GOB->mMesh == mEngine->mTraceMeshIndex && mEngine->mTracePoints.size() < 2) continue;
+
             const VkPipeline objectPipeline = GOB->mIsCurve
                 ? curvePipeline
                 : (mRenderLines ? graphicsPipeline2 : graphicsPipeline);
@@ -1658,8 +1660,6 @@ void Renderer::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemor
 
     if (vkCreateBuffer(device, &bufferInfo, nullptr, &buffer) != VK_SUCCESS)
         throw std::runtime_error("failed to create buffer!");
-    else
-        LOG("created buffer");
 
     VkMemoryRequirements memRequirements;
     vkGetBufferMemoryRequirements(device, buffer, &memRequirements);
@@ -1671,8 +1671,6 @@ void Renderer::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemor
 
     if (vkAllocateMemory(device, &allocInfo, nullptr, &bufferMemory) != VK_SUCCESS)
         throw std::runtime_error("failed to allocate buffer memory!");
-    else
-        LOG("allocated buffer memory");
 
     vkBindBufferMemory(device, buffer, bufferMemory, 0);
 }

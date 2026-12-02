@@ -66,22 +66,77 @@ std::vector<glm::vec3>SplineCurve::mapToSurface(const PointCloud& terrain)
 
     return points;
 }
+
 void SplineCurve::buildMesh(const PointCloud& terrain)
 {
-    const auto points = mapToSurface(terrain);
+    buildMesh(mapToSurface(terrain));
+}
 
+void SplineCurve::buildMesh(const std::vector<glm::vec3>& points)
+{
     mVertices.clear();
 
-    for (const auto& point : points)
+    for (const glm::vec3& point : points)
     {
         Vertex vertex{};
         vertex.position = point;
-        vertex.position.y += 0.02f; // lift slightly above the terrain.
-        vertex.color = glm::vec3(1.0f, 0.15f, 0.05f); // Bright red for the unlit line shader.
+        vertex.position.y += 0.02f;
+        vertex.color = glm::vec3(1.0f, 0.15f, 0.05f);
         vertex.textureCoordinate = glm::vec2(0.0f);
-
         mVertices.push_back(vertex);
     }
 
-    if (!mVertices.empty()) createBuffers();
+    if (!mVertices.empty())
+        createBuffers();
 }
+void SplineCurve::buildTraceMesh(const std::vector<glm::vec3>& controlPoints)
+{
+    const int count = static_cast<int>(controlPoints.size());
+    if (count < 3)
+    {
+        buildMesh(controlPoints);
+        return;
+    }
+
+    constexpr int degree = 2;
+    constexpr int samplesPerSpan = 8;
+    const int spanCount = count - degree;
+
+    // clamped knots repeat the first and last values three times
+    std::vector<float> knots(count + degree + 1, 0.0f);
+    for (int i = degree + 1; i < count; ++i) knots[i] = static_cast<float>(i - degree);
+    for (int i = count; i < static_cast<int>(knots.size()); ++i) knots[i] = static_cast<float>(spanCount);
+
+    std::vector<glm::vec3> points;
+    points.reserve(spanCount * samplesPerSpan + 1);
+
+    for (int span = degree; span < count; ++span)
+    {
+        for (int sample = 0; sample < samplesPerSpan; ++sample)
+        {
+            const float fraction = static_cast<float>(sample) / samplesPerSpan;
+            const float t = knots[span] + fraction * (knots[span + 1] - knots[span]);
+
+            glm::vec3 values[degree + 1];
+            for (int j = 0; j <= degree; ++j)values[j] = controlPoints[span - degree + j];
+
+            // de Boor
+            for (int round = 1; round <= degree; ++round)
+            {
+                for (int j = degree; j >= round; --j)
+                {
+                    const int i = span - degree + j;
+                    const float alpha = (t - knots[i]) / (knots[i + degree - round + 1] - knots[i]);
+
+                    values[j] = (1.0f - alpha) * values[j - 1] + alpha * values[j];
+                }
+            }
+
+            points.push_back(values[degree]);
+        }
+    }
+
+    points.push_back(controlPoints.back());
+    buildMesh(points);
+}
+

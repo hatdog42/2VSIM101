@@ -37,7 +37,10 @@ void Engine::readTexture(std::string textureName)
 void Engine::loadMeshes()
 {
     if (mActiveScene == Scene::SlidingBall)
-        mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Ball.obj"));
+    {
+         mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Ball.obj"));
+        mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Cube.obj"));
+    }
 }
 
 void Engine::loadPointCloud()
@@ -110,6 +113,22 @@ void Engine::loadSlidingBallScene()
     mBall->mTexture = 0;
     mBall->mTransform = new Transform{};
 
+    auto& vertices = mPointCloud->getVertices();
+    const auto& indices = mPointCloud->getTriangleIndices();
+
+    const std::size_t triangle = 337137 * 3;
+    const glm::vec3 centre = (vertices[indices[triangle]].position +vertices[indices[triangle + 1]].position +vertices[indices[triangle + 2]].position) / 3.0f;
+
+
+    mObstacle  = new GameObject();
+    mObstacle->mMesh = 1; // Cube.obj
+    mObstacle->mTexture = 0;
+    mObstacle->mTransform = new Transform{};
+    mObstacle->mTransform->scale = glm::vec3(0.75f);
+    mObstacle->mTransform->position = centre + glm::vec3(0.0f, 0.5f, 0.0f);
+
+    mGameObjects.push_back(mObstacle);
+
     if (mPointCloud && !mPointCloud->getTriangleIndices().empty())
     {
         const auto& vertices = mPointCloud->getVertices();
@@ -133,26 +152,27 @@ void Engine::loadSlidingBallScene()
 
     mGameObjects.push_back(mBall);
 
-    auto* curve = new SplineCurve(mRenderer);
-    curve->buildMesh(*mPointCloud);
 
-    if (curve->getVertexCount() >= 2)
-    {
-        int curveMeshIndex = static_cast<int>(mMeshes.size());
-        mMeshes.push_back(curve);
+    constexpr int secondStartTriangle = 348029;
+    const std::size_t first = 3 * secondStartTriangle;
 
-        auto* curveObject = new GameObject();
-        curveObject->mMesh = curveMeshIndex;
-        curveObject->mTexture = 0;
-        curveObject->mIsCurve = true;
-        curveObject->mTransform = new Transform{};
+    const glm::vec3& a = vertices[indices[first]].position;
+    const glm::vec3& b = vertices[indices[first + 1]].position;
+    const glm::vec3& c = vertices[indices[first + 2]].position;
 
-        mGameObjects.push_back(curveObject);
-    }
-    else
-    {
-        delete curve;
-    }
+    mSecondBall = new GameObject();
+    mSecondBall->mMesh = mBall->mMesh;
+    mSecondBall->mTexture = mBall->mTexture;
+    mSecondBall->mTransform = new Transform{};
+    mSecondBall->mTransform->scale = mBall->mTransform->scale;
+    mSecondBall->mTransform->position = (a + b + c) / 3.0f;
+
+    mSecondBallVelocity = glm::vec3(0.0f);
+    mSecondBallTriangle = secondStartTriangle;
+
+    Physics physics;
+    physics.ChangeTriangle(mSecondBall->mTransform->position,mSecondBallVelocity,mSecondBall->mTransform->scale.x, a, b, c);
+    mGameObjects.push_back(mSecondBall);
 }
 
 // Main Game Loop function
@@ -175,6 +195,39 @@ void Engine::update()
     // 2. call the renderer to draw a frame
     mRenderer->update();
 }
+
+void Engine::updateSlidingBall(float deltaTime)
+{
+    moveBall(mBall, mBallVelocity, mCurrentBallTriangle, deltaTime);
+    moveBall(mSecondBall, mSecondBallVelocity, mSecondBallTriangle, deltaTime);
+
+    if (mBall && mSecondBall)
+    {
+        auto& a = *mBall->mTransform;
+        auto& b = *mSecondBall->mTransform;
+
+        Physics physics;
+        physics.resolveBallCollision(a.position, mBallVelocity, a.scale.x, b.position, mSecondBallVelocity, b.scale.x);
+    }
+
+    if (!mBall) return;
+
+    const auto& position = mBall->mTransform->position;
+    mTimeElapsed += deltaTime;
+
+    constexpr float sampleInterval = 0.3f;
+    if (mTimeElapsed >= sampleInterval)
+    {
+        mTimeElapsed = std::fmod(mTimeElapsed, sampleInterval);
+
+        if (mTracePoints.empty() ||
+            glm::distance(mTracePoints.back(), position) > 0.001f)
+        {
+            mTracePoints.push_back(position);
+            showBallTrace();
+        }
+    }
+}
 void Engine::placeBallOnTerrain(const glm::vec3& hitPosition,std::size_t triangleIndex)
 {
     if (!mBall || !mPointCloud) return;
@@ -195,42 +248,10 @@ void Engine::placeBallOnTerrain(const glm::vec3& hitPosition,std::size_t triangl
 
     Physics physics;
     physics.ChangeTriangle(ball.position, mBallVelocity, ball.scale.x, a, b, c);
-}
-void Engine::updateSlidingBall(float deltaTime)
-{
-    Physics physics;
-    glm::vec3& position = mBall->mTransform->position;
 
-    int triangle = physics.findTriangle(*mPointCloud, position, mCurrentBallTriangle);
-
-    mCurrentBallTriangle = triangle;
-
-    if (triangle != -1)
-    {
-        const auto& vertices = mPointCloud->getVertices();
-        const auto& indices = mPointCloud->getTriangleIndices();
-
-        const glm::vec3& A = vertices[indices[3 * triangle]].position;
-        const glm::vec3& B = vertices[indices[3 * triangle + 1]].position;
-        const glm::vec3& C = vertices[indices[3 * triangle + 2]].position;
-
-        glm::vec3 acceleration = physics.calculateSlidingAcceleration(A, B, C);
-
-        if (mFrictionTriangles.count(triangle) > 0) physics.moveWithFriction(position, mBallVelocity, acceleration, deltaTime);
-        else physics.Move(position, mBallVelocity, acceleration, deltaTime);
-
-        int newTriangle = physics.findTriangle(*mPointCloud, position, mCurrentBallTriangle);
-        mCurrentBallTriangle = newTriangle;
-
-        if (newTriangle != -1)
-        {
-            const glm::vec3& newA = vertices[indices[3 * newTriangle]].position;
-            const glm::vec3& newB = vertices[indices[3 * newTriangle + 1]].position;
-            const glm::vec3& newC = vertices[indices[3 * newTriangle + 2]].position;
-
-            physics.ChangeTriangle(position,mBallVelocity,mBall->mTransform->scale.x,newA, newB, newC);
-        }
-    }
+    mTracePoints.clear();
+    mTimeElapsed = 0.0f;
+    mTracePoints.push_back(ball.position);
 }
 void Engine::addFrictionTriangles(int triangle, int stepsLeft)
 {
@@ -242,6 +263,67 @@ void Engine::addFrictionTriangles(int triangle, int stepsLeft)
     if (stepsLeft <= 0) return;
 
     for (int neighbour : neighbours[triangle])addFrictionTriangles(neighbour, stepsLeft - 1);
+}
+void Engine::showBallTrace()
+{
+    if (mTracePoints.size() < 2) return;
+
+    auto* curve = new SplineCurve(mRenderer);
+    curve->buildTraceMesh(mTracePoints);
+
+    if (mTraceMeshIndex >= 0)
+    {
+        vkDeviceWaitIdle(mRenderer->device);
+        delete mMeshes[mTraceMeshIndex];
+        mMeshes[mTraceMeshIndex] = curve;
+        return;
+    }
+    mTraceMeshIndex = static_cast<int>(mMeshes.size());
+    mMeshes.push_back(curve);
+
+    auto* curveObject = new GameObject();
+    curveObject->mMesh = mTraceMeshIndex;
+    curveObject->mTexture = 0;
+    curveObject->mIsCurve = true;
+    curveObject->mTransform = new Transform{};
+    mGameObjects.push_back(curveObject);
+}
+void Engine::moveBall(GameObject* ball, glm::vec3& velocity, int& triangle, float deltaTime)
+{
+    if (!ball || !mPointCloud) return;
+
+    Physics physics;
+    auto& transform = *ball->mTransform;
+    auto& position = transform.position;
+
+    triangle = physics.findTriangle(*mPointCloud, position, triangle);
+    if (triangle == -1) return;
+
+    const auto& vertices = mPointCloud->getVertices();
+    const auto& indices = mPointCloud->getTriangleIndices();
+
+    const auto& a = vertices[indices[3 * triangle]].position;
+    const auto& b = vertices[indices[3 * triangle + 1]].position;
+    const auto& c = vertices[indices[3 * triangle + 2]].position;
+    const auto acceleration = physics.calculateSlidingAcceleration(a, b, c);
+
+    if (mFrictionTriangles.count(triangle) > 0)physics.moveWithFriction(position, velocity, acceleration, deltaTime);
+    else physics.Move(position, velocity, acceleration, deltaTime);
+
+    triangle = physics.findTriangle(*mPointCloud, position, triangle);
+    if (triangle != -1)
+    {
+        const auto& newA = vertices[indices[3 * triangle]].position;
+        const auto& newB = vertices[indices[3 * triangle + 1]].position;
+        const auto& newC = vertices[indices[3 * triangle + 2]].position;
+        physics.ChangeTriangle(position, velocity, transform.scale.x, newA, newB, newC);
+    }
+
+    if (mObstacle)
+    {
+        const auto& box = *mObstacle->mTransform;
+        physics.resolveCollision(position, velocity, transform.scale.x, box.position, box.scale);
+    }
 }
 
 Engine* Engine::getInstance()
@@ -259,3 +341,5 @@ void Engine::setMainWindow(MainWindow *mainWindowIn)
 {
         mMainWindow = mainWindowIn;
 }
+
+

@@ -34,7 +34,6 @@ Mesh::Mesh(Renderer* render, MeshType meshTypeIn, std::string fileNameIn) : mRen
 
 Mesh::~Mesh()
 {
-    LOG("Mesh Destructor called");
     // Destroy only if handles are valid - prevents calls on uninitialized / already freed handles
     if (mVertexBuffer != VK_NULL_HANDLE)
     {
