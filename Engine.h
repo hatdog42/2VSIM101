@@ -58,7 +58,7 @@ private:
     void showBallTrace();
     int mTraceMeshIndex = -1;
     
-    Scene mActiveScene{Scene::SlidingBall}; // chose scene SlidingBall or SplineSurface
+    Scene mActiveScene{Scene::SplineSurface}; // chose scene SlidingBall or SplineSurface
 
     Renderer* mRenderer{ nullptr };
     MainWindow* mMainWindow { nullptr };

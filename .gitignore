@@ -107,7 +107,9 @@ CMakeUserPresets.json
 *.pdf
 
 glm/
-/Assets/
+/Assets/*
+!/Assets/*.obj
+!/Assets/*.mtl
 /html
 *.glb
 *.exr

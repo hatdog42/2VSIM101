@@ -38,7 +38,7 @@ void Engine::loadMeshes()
 {
     if (mActiveScene == Scene::SlidingBall)
     {
-         mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Ball.obj"));
+        mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Ball.obj"));
         mMeshes.push_back(new Mesh(mRenderer, Mesh::MeshType::OBJ, "Cube.obj"));
     }
 }
